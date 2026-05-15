@@ -1,0 +1,66 @@
+{
+  "name": "cursor-pulse",
+  "displayName": "Cursor Pulse",
+  "version": "0.0.1",
+  "description": "Monitor team Cursor usage via Analytics API",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cursorPulse.openDashboard",
+        "title": "Cursor Pulse: Open Usage Dashboard"
+      }
+    ],
+    "configuration": {
+      "title": "Cursor Pulse",
+      "properties": {
+        "cursorPulse.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "Cursor admin API key (admin:* scope) used for Analytics API basic auth."
+        },
+        "cursorPulse.baseUrl": {
+          "type": "string",
+          "default": "https://api.cursor.com",
+          "description": "Base URL for Cursor API."
+        },
+        "cursorPulse.defaultStartDate": {
+          "type": "string",
+          "default": "7d",
+          "description": "Default analytics start date (YYYY-MM-DD or shortcut like 7d)."
+        },
+        "cursorPulse.defaultEndDate": {
+          "type": "string",
+          "default": "today",
+          "description": "Default analytics end date (YYYY-MM-DD or shortcut like today)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "check": "npm run build"
+  },
+  "keywords": [
+    "cursor",
+    "analytics",
+    "usage",
+    "extension"
+  ],
+  "author": "local",
+  "license": "MIT",
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/node": "^25.8.0",
+    "@types/vscode": "^1.120.0",
+    "typescript": "^6.0.3"
+  }
+}
