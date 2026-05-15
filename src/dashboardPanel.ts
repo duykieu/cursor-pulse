@@ -4,6 +4,11 @@ import { DauRow, DateRange, LeaderboardData, ModelUsageRow, UsageRow } from "./t
 
 type DashboardPayload = {
   range: DateRange;
+  requestInfo: {
+    completedAt: string;
+    durationMs: number;
+    endpointCount: number;
+  };
   dau: DauRow[];
   tabs: UsageRow[];
   agentEdits: UsageRow[];
@@ -44,6 +49,7 @@ export class DashboardPanel {
   }
 
   async refresh(range: DateRange): Promise<void> {
+    const requestStartedAt = Date.now();
     this.panel.webview.postMessage({ type: "loading" });
     try {
       const [dau, tabs, agentEdits, models, leaderboard] = await Promise.all([
@@ -56,6 +62,11 @@ export class DashboardPanel {
 
       const payload: DashboardPayload = {
         range,
+        requestInfo: {
+          completedAt: new Date().toISOString(),
+          durationMs: Date.now() - requestStartedAt,
+          endpointCount: 5,
+        },
         dau: dau.data,
         tabs: tabs.data,
         agentEdits: agentEdits.data,
@@ -108,6 +119,14 @@ export class DashboardPanel {
     <div id="status" class="muted">Waiting for data...</div>
     <div id="error" class="error"></div>
     <div class="cards" id="kpis"></div>
+    <div class="section">
+      <h3>Total Cursor Usage (Selected Range)</h3>
+      <div id="totals"></div>
+    </div>
+    <div class="section">
+      <h3>Per Request Usage (After Request Done)</h3>
+      <div id="requestUsage"></div>
+    </div>
 
     <div class="section">
       <h3>Model Messages</h3>
@@ -126,6 +145,8 @@ export class DashboardPanel {
       const statusEl = document.getElementById("status");
       const errorEl = document.getElementById("error");
       const kpisEl = document.getElementById("kpis");
+      const totalsEl = document.getElementById("totals");
+      const requestUsageEl = document.getElementById("requestUsage");
       const modelsEl = document.getElementById("models");
       const leaderboardEl = document.getElementById("leaderboard");
 
@@ -164,6 +185,58 @@ export class DashboardPanel {
         }
         modelsEl.innerHTML = "<table><thead><tr><th>Model</th><th>Messages</th></tr></thead><tbody>" +
           rows.map(([model, count]) => "<tr><td>" + model + "</td><td>" + count + "</td></tr>").join("") +
+          "</tbody></table>";
+      }
+
+      function getModelMessageTotal(rows) {
+        let total = 0;
+        for (const row of rows) {
+          for (const info of Object.values(row.model_breakdown || {})) {
+            total += Number(info.messages) || 0;
+          }
+        }
+        return total;
+      }
+
+      function renderTotals(payload) {
+        const tabAccepted = sum(payload.tabs, "total_lines_accepted");
+        const tabSuggested = sum(payload.tabs, "total_lines_suggested");
+        const agentAccepted = sum(payload.agentEdits, "total_lines_accepted");
+        const agentSuggested = sum(payload.agentEdits, "total_lines_suggested");
+        const totalAccepted = tabAccepted + agentAccepted;
+        const totalSuggested = tabSuggested + agentSuggested;
+        const totalMessages = getModelMessageTotal(payload.models);
+        const avgDau = payload.dau.length
+          ? (sum(payload.dau, "dau") / payload.dau.length).toFixed(1)
+          : "0.0";
+
+        totalsEl.innerHTML =
+          "<table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>" +
+          "<tr><td>Total accepted lines (Tab + Agent)</td><td>" + totalAccepted + "</td></tr>" +
+          "<tr><td>Total suggested lines (Tab + Agent)</td><td>" + totalSuggested + "</td></tr>" +
+          "<tr><td>Total model messages</td><td>" + totalMessages + "</td></tr>" +
+          "<tr><td>Average DAU</td><td>" + avgDau + "</td></tr>" +
+          "</tbody></table>";
+      }
+
+      function renderRequestUsage(payload) {
+        const latestDau = payload.dau[payload.dau.length - 1]?.dau ?? 0;
+        const tabAccepts = sum(payload.tabs, "total_accepts");
+        const tabSuggestions = sum(payload.tabs, "total_suggestions");
+        const tabAcceptedLines = sum(payload.tabs, "total_lines_accepted");
+        const agentAcceptedLines = sum(payload.agentEdits, "total_lines_accepted");
+        const modelMessages = getModelMessageTotal(payload.models);
+        const rankedUsers = payload.leaderboard.agent_leaderboard?.data?.length ?? 0;
+        const doneAt = new Date(payload.requestInfo.completedAt).toLocaleString();
+
+        requestUsageEl.innerHTML =
+          '<p class="muted">Request completed at ' + doneAt + " in " + payload.requestInfo.durationMs + "ms using " + payload.requestInfo.endpointCount + " endpoints.</p>" +
+          "<table><thead><tr><th>Endpoint</th><th>Usage in this request result</th></tr></thead><tbody>" +
+          "<tr><td>/analytics/team/dau</td><td>latest dau=" + latestDau + "</td></tr>" +
+          "<tr><td>/analytics/team/tabs</td><td>suggestions=" + tabSuggestions + ", accepts=" + tabAccepts + ", accepted lines=" + tabAcceptedLines + "</td></tr>" +
+          "<tr><td>/analytics/team/agent-edits</td><td>accepted lines=" + agentAcceptedLines + "</td></tr>" +
+          "<tr><td>/analytics/team/models</td><td>messages=" + modelMessages + "</td></tr>" +
+          "<tr><td>/analytics/team/leaderboard</td><td>ranked users in page=" + rankedUsers + "</td></tr>" +
           "</tbody></table>";
       }
 
@@ -211,6 +284,8 @@ export class DashboardPanel {
           statusEl.className = "muted";
           errorEl.textContent = "";
           renderKpis(payload);
+          renderTotals(payload);
+          renderRequestUsage(payload);
           renderModels(payload);
           renderLeaderboard(payload);
         }
